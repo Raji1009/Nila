@@ -10,18 +10,36 @@ const SITES = [
 ];
 type Case = { id: string; name: string; url: string; step: number };
 const MINE: Case[] = [{ id: 'workhub', name: 'WorkHub', url: 'https://drive.google.com/file/d/1g3-TJAZbhEWjitnOvh9BLHHzvzd1yGF5/view', step: 0 }];
-// [topic, problems] in sheet order, one entry per day
-const DAYS: [string, number][] = 'Array:5 Array:6 Array:5 Array:5 Array:4 Strings:6 Strings:6 Binary-search:7 Recursion:5 Recursion:5 Linked-list:6 Linked-list:6 Stacks-and-queues:6 Stacks-and-queues:5 Stacks-and-queues:5 Binary-trees:6 Binary-trees:6 Binary-trees:6 Binary-trees:6 BST:5 BST:5 BST:5 Heaps:6 Tries:5 Graphs:6 Graphs:6 Graphs:7 Graphs:7 DP:5 DP:6 DP:5 DP:5 Greedy:6 Miscellaneous:5'
-  .split(' ').map((d) => [d.split(':')[0].replace(/-/g, ' '), Number(d.split(':')[1])]);
+type Problem = { id: string; date: string; name: string; url: string; done: boolean };
+const today = () => new Date().toLocaleDateString('en-CA');
+const isLeave = (d: string) => new Date(d + 'T00:00').getDay() === 4; // Thursday
+const pretty = (d: string) => new Date(d + 'T00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+const box = 'rounded-lg border-2 border-[var(--c-pop)] px-3 py-1.5 text-base';
+const btn = 'rounded-full bg-[var(--c-wash)] px-3 py-1 text-xs';
 const STEPS = ['To do', 'Practising', 'Done'];
 
 export function StudyLinks() {
   const { activeTab } = useApp();
-  const [days, setDays] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem('raji-dsa-days') || '[]'); } catch { return []; } });
-  const toggle = (i: number) => {
-    const v = days.includes(i) ? days.filter((d) => d !== i) : [...days, i];
-    setDays(v);
-    try { localStorage.setItem('raji-dsa-days', JSON.stringify(v)); } catch {}
+  const [plan, setPlan] = useState<Problem[]>(() => { try { return JSON.parse(localStorage.getItem('raji-dsa-plan') || '[]'); } catch { return []; } });
+  const [date, setDate] = useState(today);
+  const [names, setNames] = useState('');
+  const [editing, setEditing] = useState<Problem | null>(null);
+  const [removing, setRemoving] = useState('');
+  const keep = (v: Problem[]) => {
+    setPlan(v);
+    try { localStorage.setItem('raji-dsa-plan', JSON.stringify(v)); } catch {}
+  };
+  const add = () => {
+    if (!date || isLeave(date)) return;
+    const fresh = names.split('\n').map((n) => n.trim()).filter(Boolean)
+      .map((name, i) => ({ id: `${Date.now()}-${i}`, date, name, url: '', done: false }));
+    keep([...plan, ...fresh]);
+    setNames('');
+  };
+  const update = () => {
+    if (!editing?.name.trim() || !editing.date || isLeave(editing.date)) return;
+    keep(plan.map((p) => (p.id === editing.id ? editing : p)));
+    setEditing(null);
   };
   const sites = SITES.filter((s) => s.tabs.includes(activeTab));
   const [cases, setCases] = useState<Case[]>(() => { try { return JSON.parse(localStorage.getItem('raji-cases') || 'null') || MINE; } catch { return MINE; } });
@@ -47,15 +65,46 @@ export function StudyLinks() {
       </div>
       {activeTab === 'dsa' && (
         <details open>
-          <summary>34-day plan: {days.reduce((n, i) => n + DAYS[i][1], 0)} of 190 problems</summary>
-          <progress max={190} value={days.reduce((n, i) => n + DAYS[i][1], 0)} />
-          <div className="days">
-            {DAYS.map(([topic, count], i) => (
-              <button type="button" key={i} aria-pressed={days.includes(i)} onClick={() => toggle(i)}>
-                <strong>Day {i + 1}</strong><span>{topic}, {count}</span>
-              </button>
-            ))}
+          <summary>My daily DSA plan: {plan.filter((p) => p.done).length} of {plan.length} solved</summary>
+          {isLeave(today()) && <p>Today is Thursday, so DSA is on leave.</p>}
+          <div className="mt-3 flex flex-col gap-2">
+            <input type="date" aria-label="Day" className={box} value={date} onChange={(e) => setDate(e.target.value)} />
+            <textarea aria-label="Problems" rows={3} className={box} placeholder="Type the problems given, one per line" value={names} onChange={(e) => setNames(e.target.value)} />
+            <button type="button" className={btn} disabled={!date || isLeave(date)} onClick={add}>
+              {date && isLeave(date) ? 'Thursday is leave. Pick another day' : 'Add problems'}
+            </button>
           </div>
+          {[...new Set(plan.map((p) => p.date))].sort().reverse().map((d) => (
+            <div key={d} className="mt-3">
+              <strong className="text-sm">{pretty(d)}</strong>
+              <ul>
+                {plan.filter((p) => p.date === d).map((p) =>
+                  editing?.id === p.id ? (
+                    <li key={p.id} className="flex-wrap">
+                      <input aria-label="Problem name" className={box} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                      <input type="date" aria-label="Day" className={box} value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} />
+                      <input aria-label="Link" className={box} placeholder="Link (optional)" value={editing.url} onChange={(e) => setEditing({ ...editing, url: e.target.value })} />
+                      <button type="button" className={btn} onClick={update}>Save</button>
+                      <button type="button" className={btn} onClick={() => setEditing(null)}>Cancel</button>
+                    </li>
+                  ) : (
+                    <li key={p.id}>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={p.done} onChange={() => keep(plan.map((x) => (x.id === p.id ? { ...x, done: !x.done } : x)))} />
+                        {p.url.startsWith('https://') ? <a href={p.url} target="_blank" rel="noreferrer">{p.name}</a> : p.name}
+                      </label>
+                      <div className="acts">
+                        <button type="button" className={btn} onClick={() => setEditing(p)}>Edit</button>
+                        <button type="button" className={btn} onClick={() => { if (removing === p.id) keep(plan.filter((x) => x.id !== p.id)); setRemoving(removing === p.id ? '' : p.id); }}>
+                          {removing === p.id ? 'Tap to confirm' : 'Delete'}
+                        </button>
+                      </div>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </div>
+          ))}
         </details>
       )}
       {activeTab === 'projects' && (
