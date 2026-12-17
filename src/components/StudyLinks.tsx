@@ -41,6 +41,7 @@ export function StudyLinks() {
     keep(plan.map((p) => (p.id === editing.id ? editing : p)));
     setEditing(null);
   };
+  const [showTracker, setShowTracker] = useState(false);
   const sites = SITES.filter((s) => s.tabs.includes(activeTab));
   const [cases, setCases] = useState<Case[]>(() => { try { return JSON.parse(localStorage.getItem('raji-cases') || 'null') || MINE; } catch { return MINE; } });
   const [draft, setDraft] = useState<Case | null>(null);
@@ -57,10 +58,11 @@ export function StudyLinks() {
   };
   if (!sites.length) return null;
   return (
-    <section className="links">
-      <div className="link-grid">
+    <section className="links" style={{ maxWidth: '64rem' }}>
+      {activeTab === 'dsa' && !showTracker && <style>{'.page-in > .links ~ div { display: none; }'}</style>}
+      <div className="mb-3 flex flex-wrap gap-2">
         {sites.map((s) => (
-          <a key={s.url} href={s.url} target="_blank" rel="noreferrer"><strong>{s.name}</strong><span>{s.by}</span></a>
+          <a key={s.url} href={s.url} target="_blank" rel="noreferrer" title={s.by} className="rounded-full px-4 py-2 text-sm font-semibold text-white" style={{ background: 'var(--grad)' }}>{s.name}</a>
         ))}
       </div>
       {activeTab === 'dsa' && (
@@ -69,7 +71,7 @@ export function StudyLinks() {
           {isLeave(today()) && <p>Today is Thursday, so DSA is on leave.</p>}
           <div className="mt-3 flex flex-col gap-2">
             <input type="date" aria-label="Day" className={box} value={date} onChange={(e) => setDate(e.target.value)} />
-            <textarea aria-label="Problems" rows={3} className={box} placeholder="Type the problems given, one per line" value={names} onChange={(e) => setNames(e.target.value)} />
+            <textarea aria-label="Problems" rows={2} className={box} placeholder="Type the problems given, one per line" value={names} onChange={(e) => setNames(e.target.value)} />
             <button type="button" className={btn} disabled={!date || isLeave(date)} onClick={add}>
               {date && isLeave(date) ? 'Thursday is leave. Pick another day' : 'Add problems'}
             </button>
@@ -106,6 +108,11 @@ export function StudyLinks() {
             </div>
           ))}
         </details>
+      )}
+      {activeTab === 'dsa' && (
+        <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold" onClick={() => setShowTracker(!showTracker)}>
+          {showTracker ? 'Hide study time and stats' : 'Show study time and stats'}
+        </button>
       )}
       {activeTab === 'projects' && (
         <details open>
